@@ -170,3 +170,10 @@ def test_cross_instruction_limits_output_volume():
     assert "10–12" in CROSS_INSTRUCTION and "не больше 12" in CROSS_INSTRUCTION
     assert "1–2 конкретных предложения" in CROSS_INSTRUCTION
     assert "сначала все CONTRADICTION" in CROSS_INSTRUCTION  # противоречия не вытесняются лимитом
+
+
+def test_cross_instruction_checks_api_contract_consistency():
+    """Сжатие ответа не должно терять пробелы API-контракта (регрессия финального прогона по ТЗ БЦК)."""
+    for rule in ("описан метод API", "GET не изменяет состояние", "ошибка не возвращается с кодом успеха",
+                 "тип и единица измерения одного поля совпадают"):
+        assert rule in CROSS_INSTRUCTION, rule
