@@ -161,9 +161,11 @@ def test_single_attempt_does_not_sleep_on_overload(monkeypatch):
     assert sleeps == []  # retryDelay 37 с не ждём — сразу фолбэк
 
 
-def test_env_example_sets_fast_gemini_fallback():
+def test_env_example_enables_retries_for_gemini_only_runs():
+    """.env.example — для проверяющего, который запускает агента только на Gemini: повторы при 503/429 включены.
+    Код по умолчанию (без .env) остаётся fail-fast: 1 попытка — это проверяет test_gemini_defaults_fail_fast…"""
     env = (ROOT / ".env.example").read_text(encoding="utf-8")
-    assert "\nGEMINI_MAX_ATTEMPTS=1\n" in env and "\nGEMINI_TIMEOUT_S=20\n" in env
+    assert "\nGEMINI_MAX_ATTEMPTS=3\n" in env and "\nGEMINI_TIMEOUT_S=20\n" in env
 
 
 def test_cross_instruction_limits_output_volume():
