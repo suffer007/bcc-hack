@@ -47,7 +47,6 @@ from schemas import (
 )
 
 MAX_DOCUMENT_CHARS = 450_000  # ~150K токенов: больше — делите документ по разделам
-CROSS_FALLBACK_GEMINI_MODEL = "gemini-flash-latest"  # второй кандидат этапа 3 в гибридном режиме
 
 
 def _short(exc: BaseException, limit: int = 160) -> str:
@@ -153,14 +152,18 @@ CROSS_INSTRUCTION = """Проведи кросс-аудит ВСЕГО набо�
 5. TERMINOLOGY — один и тот же объект назван по-разному или термин используется в разных значениях, что ведёт к разной трактовке.
 6. INFEASIBLE_SET — набор в целом невыполним (суммарные ограничения несовместимы).
 
-Для каждого дефекта: точные цитаты из документа, конкретный риск и готовая формулировка исправленного/нового требования. Не дублируй дефекты отдельных формулировок (размытые слова в одном пункте — не системный дефект).
+Пиши сжато, каждое поле — 1–2 конкретных предложения:
+- description — суть дефекта со ссылкой на REQ-ID (что именно противоречит / отсутствует);
+- risk — что конкретно сломается в разработке, тестировании или эксплуатации;
+- recommendation — готовая формулировка исправленного или нового требования.
+Не переписывай цитаты документа в эти поля — место дефекта задаётся через related_req_ids. Не дублируй дефекты отдельных формулировок (размытые слова в одном пункте — не системный дефект).
 
 Перечень извлечённых требований (используй эти REQ-ID в related_req_ids):
 <requirements>
 {items}
 </requirements>
 
-IMPORTANT: Leave quotes=[] whenever related_req_ids is non-empty (quotes are auto-filled by ID). Keep recommendation concise. Return at most 15 most critical issues (CRITICAL and MAJOR first).
+ОГРАНИЧЕНИЕ ОБЪЁМА: верни 10–12 самых критичных системных дефектов, не больше 12. Порядок отбора: сначала все CONTRADICTION уровня critical и major, затем GAP и остальные типы по убыванию критичности; minor — только если остаётся место. quotes=[] всегда, когда указаны related_req_ids (цитаты подставляются автоматически по ID); quotes заполняй только для дефекта, который нельзя привязать к конкретному REQ-ID.
 
 FinTech & Banking Compliance (результат детерминированного профиля документа):
 {fintech}
@@ -532,11 +535,11 @@ class RequirementsAnalyzer:
     # ----------------------------- этап 3 -----------------------------
 
     def _cross_candidates(self) -> list[tuple[LLMProvider, str, asyncio.Semaphore]]:
-        """Цепочка моделей этапа 3: cross_model → gemini-flash-latest (если cross-провайдер — Gemini)
-        → основной провайдер и его модель (например, deepseek-chat). Без гибрида — одна модель."""
+        """Цепочка моделей этапа 3: cross_model (например, gemini-3.8-flash) → сразу основной провайдер
+        и его модель (например, deepseek-chat). Промежуточной Gemini-модели нет: квота AI Studio общая
+        на проект, и при 503/429 вторая Gemini-модель обычно тоже недоступна — это лишь лишнее ожидание.
+        Без гибрида — одна модель."""
         candidates = [(self.cross_provider, self.cross_model, self.cross_semaphore)]
-        if self.cross_provider.name == "gemini" and self.cross_model != CROSS_FALLBACK_GEMINI_MODEL:
-            candidates.append((self.cross_provider, CROSS_FALLBACK_GEMINI_MODEL, self.cross_semaphore))
         if self.cross_provider is not self.provider:
             candidates.append((self.provider, self.main_model, self.semaphore))
         return candidates

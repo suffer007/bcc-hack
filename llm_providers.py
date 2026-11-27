@@ -125,8 +125,10 @@ class GeminiProvider:
     RETRYABLE_CODES = {429, 503, 504}
     OVERLOAD_STATUS = {"UNAVAILABLE", "DEADLINE_EXCEEDED"}
 
-    def __init__(self, api_key: str, *, max_attempts: int = 3, thinking_budget: int | None = None,
-                 timeout_s: float = 300.0) -> None:
+    def __init__(self, api_key: str, *, max_attempts: int = 1, thinking_budget: int | None = None,
+                 timeout_s: float = 25.0) -> None:
+        # По умолчанию 1 попытка и 25 с: при 503/429 от Google не ждём retryDelay, а сразу отдаём
+        # управление фолбэку (в гибридном режиме этап 3 переходит на основной провайдер).
         from google import genai
         from google.genai import types
 
@@ -343,8 +345,8 @@ def create_provider(provider: str) -> LLMProvider:
     if provider == "gemini":
         budget = os.getenv("GEMINI_THINKING_BUDGET", "").strip()
         return GeminiProvider(key, thinking_budget=int(budget) if budget else None,
-                              max_attempts=int(os.getenv("GEMINI_MAX_ATTEMPTS", "3") or 3),
-                              timeout_s=float(os.getenv("GEMINI_TIMEOUT_S", "300") or 300))
+                              max_attempts=int(os.getenv("GEMINI_MAX_ATTEMPTS", "1") or 1),
+                              timeout_s=float(os.getenv("GEMINI_TIMEOUT_S", "25") or 25))
     return DeepSeekProvider(key, base_url=os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com"))
 
 
