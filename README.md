@@ -92,6 +92,20 @@ notepad .env        # вставьте GEMINI_API_KEY (см. шаг 1)
 
 Чтобы переключиться разово, без правки `.env`, добавьте флаг: `.\.venv\Scripts\python.exe main.py --provider deepseek --input ..\requirements.md --output ..\report.pdf`.
 
+### Гибридный режим (DeepSeek + Gemini на этапе 3)
+
+Если запуск идёт с `--provider deepseek`, а в `.env` есть и `GEMINI_API_KEY`, агент работает в гибридном режиме:
+- **Этапы 1 и 2** (нарезка и проверка каждого требования) выполняет DeepSeek.
+- **Этап 3** (кросс-аудит набора) сначала отправляется в Gemini (`GEMINI_MODEL`).
+- **Фолбэк.** Если Gemini недоступен (503, 429, таймаут, ошибка ключа или невалидный ответ), этап 3 сразу выполняет `deepseek-chat`. Системный промпт при этом собирается заново, под DeepSeek. Какая модель выполнила этап 3 и почему, видно в паспорте и в «Примечаниях прогона».
+- **Ожидание.** Чтобы фолбэк не ждал повторов Gemini, для гибрида ставьте `GEMINI_MAX_ATTEMPTS=1`.
+
+Сдаваемый отчёт сформирован именно так:
+
+```powershell
+.\.venv\Scripts\python.exe main.py -i ..\requirements.md --provider deepseek -o ..\report_bcc.pdf --fix-output ..\requirements_fixed.md --json ..\audit_bcc.json
+```
+
 ## Все параметры `.env`
 
 | Переменная | По умолчанию | Назначение |
@@ -283,27 +297,28 @@ Markdown-отчёт тоже доступен: укажите `--output ..\repor
 
 **Условия:**
 - **Документ:** официальный `docs/requirements.md` из репозитория ТЗ (8 444 символа). Файл `..\requirements.md` побайтно совпадает с ним, SHA-256 `E7DAE55E…D74381`.
-- **Провайдер:** DeepSeek (`deepseek-chat`), 5 параллельных запросов.
+- **Провайдер:** DeepSeek (`deepseek-chat`), 5 параллельных запросов. В прогоне 4 этап 3 работал в гибридном режиме: Gemini, затем фолбэк на DeepSeek.
 - **Машина:** Windows 11, Intel Core i3-12100F, Python 3.10.
-- **Версии агента:** прогоны 1–2 сделаны предыдущими версиями. Прогон 3 сделан финальной версией одной командой `main.py --provider deepseek --input ..\requirements.md --output ..\report.pdf`; это и есть сдаваемый отчёт.
+- **Версии агента:** прогоны 1–3 сделаны предыдущими версиями. **Прогон 4 — сдаваемый отчёт** `..\report_bcc.pdf`: финальная версия агента, в паспорте указан коммит `791fabf`. Команда приведена в разделе «Гибридный режим».
 
-| Показатель | Прогон 1 (25.11) | Прогон 2 (25.11) | **Прогон 3 (27.11, сдаваемый)** |
-|---|---:|---:|---:|
-| Требований нарезано | 31 | 31 | **31** |
-| **Полное время прогона** | **35,3 с** | **44,1 с** | **37,0 с** |
-| Линтер | 7,7 мс | 7,5 мс | 7,8 мс |
-| Этап 1 — нарезка | 5,7 с | 6,0 с | 6,4 с |
-| Этапы 2 и 3 (параллельно), стена | 23,3 с и 28,7 с | 25,7 с и 36,7 с | 23,4 с и 29,3 с |
-| Токены: вход (доля из кэша) / выход | 41 933 (68%) / 25 721 | 45 357 (75%) / 28 226 | 45 369 (94%) / 26 356 |
-| **Стоимость API** | **$0,0154** | **$0,0160** | **$0,0130** |
-| Нарушений: всего (Critical / Major / Minor) | 88 (4 / 61 / 23) | 83 (7 / 61 / 15) | 76 (6 / 55 / 15) |
-| Системных дефектов набора (из них противоречий) | — | — | 19 (5) |
-| SRS Quality Score · вердикт | 32% · NO-GO | 34% · NO-GO | 36% · NO-GO |
+| Показатель | Прогон 1 (25.11) | Прогон 2 (25.11) | Прогон 3 (27.11) | **Прогон 4 (27.11, сдаваемый)** |
+|---|---:|---:|---:|---:|
+| Требований нарезано | 31 | 31 | 31 | **31** |
+| **Полное время прогона** | **35,3 с** | **44,1 с** | **37,0 с** | **33,8 с** |
+| Линтер | 7,7 мс | 7,5 мс | 7,8 мс | 9,5 мс |
+| Этап 1 — нарезка | 5,7 с | 6,0 с | 6,4 с | 5,4 с |
+| Этапы 2 и 3 (параллельно), стена | 23,3 с и 28,7 с | 25,7 с и 36,7 с | 23,4 с и 29,3 с | 20,2 с и 26,8 с |
+| Токены: вход (доля из кэша) / выход | 41 933 (68%) / 25 721 | 45 357 (75%) / 28 226 | 45 369 (94%) / 26 356 | 42 589 (88%) / 22 942 |
+| **Стоимость API** | **$0,0154** | **$0,0160** | **$0,0130** | **$0,0121** |
+| Нарушений: всего (Critical / Major / Minor) | 88 (4 / 61 / 23) | 83 (7 / 61 / 15) | 76 (6 / 55 / 15) | 63 (7 / 48 / 8) |
+| Системных дефектов набора (из них противоречий) | — | — | 19 (5) | 14 (4) |
+| SRS Quality Score · вердикт | 32% · NO-GO | 34% · NO-GO | 36% · NO-GO | 39% · NO-GO |
 
 Что видно из прогонов:
-- **Параллельность.** Этапы 2 и 3 идут одновременно, поэтому их общее время — это самый длинный из двух этапов. Последовательно они заняли бы не меньше суммы: 52,0 / 62,4 / 52,7 с.
+- **Параллельность.** Этапы 2 и 3 идут одновременно, поэтому их общее время — это самый длинный из двух этапов. Последовательно они заняли бы не меньше суммы: 52,0 / 62,4 / 52,7 / 47,0 с.
 - **Кэш.** Общий префикс «промпт + документ» отдаёт 68–94% входных токенов из кэша, а cache hit у DeepSeek в 10 раз дешевле.
-- **Расхождения между прогонами.** Ответы LLM недетерминированы, поэтому число нарушений между запусками отличается на 10–15%. Общая картина при этом одинаковая: вердикт NO-GO, около 30–36% по SRS Score, противоречия в одних и тех же пунктах.
+- **Ускорение этапа 3.** До оптимизации гибридный прогон, в котором Gemini был недоступен, занимал 175 с: агент ждал повторов Gemini. Сейчас при 503 или 429 этап 3 без ожидания уходит на DeepSeek, и прогон 4 занял 33,8 с. Кросс-аудит ограничен 10–12 самыми критичными дефектами с короткими формулировками. Поэтому в прогоне 4 системных дефектов меньше (14), но ключевые на месте: все 6 ключевых дефектов ТЗ БЦК есть в отчёте (`GET` меняет состояние, нет метода чтения, `200 OK` при `ERROR`, 403/404, `integer`/`string`, тиыны/тенге).
+- **Расхождения между прогонами.** Ответы LLM недетерминированы, поэтому число нарушений между запусками отличается на 10–20%. Общая картина при этом одинаковая: вердикт NO-GO, около 30–40% по SRS Score, противоречия в одних и тех же пунктах.
 
 **Попытки на Gemini (27.11.2026) завершились ошибками на стороне сервиса.** Агент каждый раз повторял запросы, выдавал понятную ошибку с кодом 1 и не перезаписывал отчёт.
 
@@ -312,8 +327,9 @@ Markdown-отчёт тоже доступен: укажите `--output ..\repor
 | `gemini-3.8-flash` | 503 UNAVAILABLE «high demand» после 3, 4 и 4 попыток в трёх запусках |
 | `gemini-3.7-flash` | 504 DEADLINE_EXCEEDED. После этого 504 тоже стал повторяться |
 | `gemini-2.5-flash` | 404: «no longer available to new users». Поэтому модель по умолчанию обновлена на `gemini-3.8-flash` |
+| `gemini-3.8-flash`, прогон 4 (гибрид) | 429 RESOURCE_EXHAUSTED (квота исчерпана), этап 3 сразу перешёл на `deepseek-chat` |
 
-Поэтому сдаваемый отчёт сформирован через второй поддерживаемый провайдер. Прогон на Gemini работает той же командой, как только сервис доступен.
+Поэтому сдаваемый отчёт сформирован в гибридном режиме, а этап 3 фактически выполнил DeepSeek. Это указано в «Примечаниях прогона» отчёта. Прогон только на Gemini работает той же командой без `--provider deepseek`, как только сервис доступен.
 
 ### Окупаемость (ROI) на этом же ТЗ
 
@@ -321,11 +337,11 @@ Markdown-отчёт тоже доступен: укажите `--output ..\repor
 
 | | Ручной аудит | ИИ-агент |
 |---|---:|---:|
-| Время статического аудита | ≈ 2,1 ч | 35–44 с (в 169–211 раз быстрее) |
-| Стоимость | ≈ $31 | $0,013–0,016 |
+| Время статического аудита | ≈ 2,1 ч | 34–44 с (в 169–220 раз быстрее) |
+| Стоимость | ≈ $31 | $0,012–0,016 |
 | Экономия времени ревью | — | 99,4–99,5% |
-| Предотвращённые переделки | — | 213–239 ч команды |
-| Итого сэкономлено | — | 215–241 чел.-ч (≈ $4,3–4,8 тыс.) |
+| Предотвращённые переделки | — | 200–239 ч команды |
+| Итого сэкономлено | — | 202–241 чел.-ч (≈ $4,0–4,8 тыс.) |
 
 На бесплатном тарифе Gemini фактические затраты на API равны $0,00. Время прогона там больше: на бесплатном тарифе ограничено число запросов в минуту, поэтому параллельно идут только 2 запроса.
 
@@ -343,7 +359,7 @@ Markdown-отчёт тоже доступен: укажите `--output ..\repor
 | Накладные расходы пайплайна без LLM (31 требование, 5 батчей) | 11 мс |
 | PDF-отчёт, 31 требование (26 страниц) | 1,2 с |
 | Markdown-отчёт | 1 мс |
-| Все офлайн-тесты (`pytest`, 63 теста) | ~9 с |
+| Все офлайн-тесты (`pytest`, 83 теста) | ~11 с |
 
 Больше 95% времени прогона уходит на ожидание ответов LLM. Поэтому ускоряют именно эту часть: параллельные батчи, кросс-аудит одновременно с ними, общий кэшированный префикс и прогрев кэша во время нарезки.
 
@@ -374,42 +390,52 @@ Markdown-отчёт тоже доступен: укажите `--output ..\repor
 - **README**;
 - **ошибки Gemini**: перегрузка 503 и квота 429 различаются.
 
-**CI.** Workflow [.github/workflows/ci.yml](.github/workflows/ci.yml) запускается на каждый push и pull request. Он поднимает Python 3.11 на `ubuntu-latest`, ставит шрифт DejaVu Sans для PDF-тестов и зависимости из `requirements.txt`, затем запускает `pytest`.
+Ещё два набора:
+- **`tests/test_cross_fallback.py`** — фолбэк этапа 3 в гибридном режиме. Проверяет:
+  - Gemini (503, 429, ошибка ключа) → сразу DeepSeek, без промежуточной модели и без ожидания `retryDelay`;
+  - промпт этапа 3 собирается под провайдера, который его выполняет;
+  - при отказе всей цепочки отчёт всё равно строится;
+  - паспорт показывает модель этапа 3;
+  - в кросс-аудите есть ограничение объёма и проверка API-контракта.
+- **`tests/test_layout.py`** — вёрстка PDF: метки «MAJOR» и «MINOR» в матрице не переносятся, подписи KPI-плиток не набраны капсом, у диаграммы есть нижний отступ, и она целиком переносится на следующую страницу.
+
+**CI.** Workflow [.github/workflows/ci.yml](.github/workflows/ci.yml) запускается на каждый push и pull request. Он поднимает Python 3.11 на `ubuntu-latest`, ставит шрифт DejaVu Sans для PDF-тестов и зависимости из `requirements.txt`, затем запускает `pytest`. Статус запусков: [GitHub Actions](https://github.com/suffer007/bcc-hack/actions).
 
 ## Матрица трассировки требований ТЗ
 
 **Источник:** официальный [README ТЗ](https://github.com/BCC-HUB/ai-requirements-validator-task), §1–7.
 
 **Как проверялось:**
-- **Офлайн-тесты:** `pytest`, 63 из 63 PASSED, 27.11.2026, Windows 11 и Python 3.10. CI на Python 3.11 настроен, но ещё не запускался: репозиторий не опубликован.
-- **Реальный прогон:** официальный документ, прогон 3 из раздела «Бенчмарки» — PASS, отчёт в `..\report.pdf`.
+- **Офлайн-тесты:** `pytest`, 83 из 83 PASSED, 27.11.2026, Windows 11 и Python 3.10. CI на GitHub Actions (Python 3.11, `ubuntu-latest`) — success.
+- **Реальный прогон:** официальный документ, прогон 4 из раздела «Бенчмарки» — PASS. Сдаваемый отчёт `..\report_bcc.pdf`, в паспорте коммит `791fabf`.
 
 | Требование ТЗ | Модуль реализации | Тест | Результат | Остаточная проблема |
 |---|---|---|---|---|
-| §1 Статическая проверка готового документа: разбор формулировок, оценка каждого требования и набора, отчёт | `analyzer.py` (этапы 1–3), `report_builder.py` | `test_pipeline_runs_offline_with_fintech_and_gherkin`, `test_spec7_single_command_cli_writes_report[…]` | PASS; реальный прогон PASS (31 требование, 76 нарушений, 19 дефектов набора) | Качество находок LLM офлайн-тестом не доказывается. Его подтверждает реальный прогон и ревью аналитика |
-| §2 Репозиторий: код, инструкция, зависимости, воспроизводимый прогон | `README.md`, `requirements.txt`, `.github/workflows/ci.yml` | `test_spec7_readme_documents_key_config_command_and_report_location`, `test_spec4_requirements_file_lists_llm_sdks` | PASS | CI ещё не запускался: репозиторий не опубликован |
-| §2 Отчёт сформирован агентом; документ и отчёт лежат рядом с репозиторием, а не в нём | `main.py` (`_inside_repo`, предупреждение), `.gitignore` | `test_spec2_paths_outside_repository_are_detected`, `test_spec2_no_sample_docs_or_reports_inside_repository` | PASS; отчёт записан в `..\report.pdf` | — |
+| §1 Статическая проверка готового документа: разбор формулировок, оценка каждого требования и набора, отчёт | `analyzer.py` (этапы 1–3), `report_builder.py` | `test_pipeline_runs_offline_with_fintech_and_gherkin`, `test_spec7_single_command_cli_writes_report[…]` | PASS; реальный прогон PASS (31 требование, 63 нарушения, 14 дефектов набора) | Качество находок LLM офлайн-тестом не доказывается. Его подтверждает реальный прогон и ревью аналитика |
+| §2 Репозиторий: код, инструкция, зависимости, воспроизводимый прогон | `README.md`, `requirements.txt`, `.github/workflows/ci.yml` | `test_spec7_readme_documents_key_config_command_and_report_location`, `test_spec4_requirements_file_lists_llm_sdks` | PASS; CI на GitHub Actions — success | — |
+| §2 Отчёт сформирован агентом; документ и отчёт лежат рядом с репозиторием, а не в нём | `main.py` (`_inside_repo`, предупреждение), `.gitignore` | `test_spec2_paths_outside_repository_are_detected`, `test_spec2_no_sample_docs_or_reports_inside_repository` | PASS; отчёт записан в `..\report_bcc.pdf` | — |
 | §3.2 На входе PDF и другие форматы | `main.py` (`load_document`: .pdf, .md, .txt; UTF-8, UTF-16, cp1251) | `test_bad_documents_raise_readable_error[…]` (8 случаев), `test_text_documents_in_supported_encodings[…]`, `test_pdf_with_owner_password_only_is_readable`, `test_spec7_cli_rejects_*` | PASS | DOCX не поддерживается (ТЗ не требует); сканы без текстового слоя нужно сначала распознать (OCR) |
 | §3.3 Выделение отдельных требований и их проверка | `analyzer.py` (`extract`, `audit_batch`), `schemas.py` | `test_spec6_slicing_assigns_own_ids_and_keeps_quote_when_document_has_no_numbers`, `test_pipeline_runs_offline_with_fintech_and_gherkin` | PASS; в реальном прогоне все 31 цитата найдены в документе дословно | — |
 | §3.4 Проверка набора целиком | `analyzer.py` (`cross_audit`), `linter.py` (`fintech_profile`) | `test_fintech_issues_are_distributed_by_category`, `test_defect1_*` | PASS | — |
 | §3.5 Запись отчёта в файл | `report_builder.py` (`write_report`: PDF или MD), `main.py` | `test_spec7_single_command_cli_writes_report[.pdf]`, `[.md]` | PASS | — |
-| §4 Любая LLM, бесплатный Gemini, модель указана в инструкции | `llm_providers.py` (Gemini по умолчанию `gemini-3.8-flash`, DeepSeek), `README.md`, `.env.example` | `test_spec4_default_model_is_consistent_in_code_env_example_and_readme`, `test_spec4_gemini_overload_and_quota_are_reported_distinctly[…]`, `test_spec4_gemini_transport_timeout_is_retried_then_reported` | PASS | 27.11 Gemini был перегружен (503 и 504), поэтому сдаваемый отчёт сделан через DeepSeek. `gemini-2.5-flash` больше не выдаётся новым пользователям, модель по умолчанию обновлена |
+| §4 Любая LLM, бесплатный Gemini, модель указана в инструкции | `llm_providers.py` (Gemini по умолчанию `gemini-3.8-flash`, DeepSeek), `README.md`, `.env.example` | `test_spec4_default_model_is_consistent_in_code_env_example_and_readme`, `test_spec4_gemini_overload_and_quota_are_reported_distinctly[…]`, `test_spec4_gemini_transport_timeout_is_retried_then_reported` | PASS | 27.11 Gemini был недоступен (503, 504, затем 429 — квота), поэтому этап 3 сдаваемого прогона по фолбэку выполнил DeepSeek. `gemini-2.5-flash` больше не выдаётся новым пользователям, модель по умолчанию обновлена |
 | §5 Критерии ISO/IEC/IEEE 29148 (5.2.5, 5.2.6) и IEEE 830 (4.3) | `schemas.py` (`CRITERIA_INFO`, `SET_ISSUE_INFO`), промпты `analyzer.py`, `linter.py` | `test_linter_*`, `test_pdf_report_has_cyrillic_sections_and_correct_quotes` (матрица C1–C6) | PASS | Ссылки на пункты стандартов подставляет код. Отнесение дефекта к критерию делает LLM |
-| §6 Отчёт на русском, в файле | `report_builder.py` (PDF через fpdf2 + Markdown) | `test_spec6_report_has_all_six_mandatory_sections_md_and_pdf` | PASS; реальный отчёт 45 стр., 6 разделов | — |
-| §6 Паспорт: документ, дата, модель, версия (коммит или тег) | `report_builder.py`, `main.py` (`agent_version`: `git describe` → `AGENT_VERSION`) | `test_spec6_passport_has_document_date_model_and_version`, `test_spec6_agent_version_prefers_git_tag_then_env` | PASS | На этой машине нет git, поэтому версия взята из `AGENT_VERSION=v1.0.0`. После `git init`, коммита и тега будет подставляться настоящий тег или хэш |
+| §6 Отчёт на русском, в файле | `report_builder.py` (PDF через fpdf2 + Markdown) | `test_spec6_report_has_all_six_mandatory_sections_md_and_pdf` | PASS; сдаваемый отчёт 41 стр., 6 разделов | — |
+| §6 Паспорт: документ, дата, модель, версия (коммит или тег) | `report_builder.py`, `main.py` (`agent_version`: `git describe` → `AGENT_VERSION`) | `test_spec6_passport_has_document_date_model_and_version`, `test_spec6_agent_version_prefers_git_tag_then_env` | PASS; в паспорте сдаваемого отчёта — коммит `791fabf` | — |
 | §6 Таблица нарезки: ID в отчёте — ID в документе — формулировка; свои ID и цитата, если номеров нет | `analyzer.py` (`REQ-NNN`, «б/н»), `report_builder.py` (раздел 2) | `test_spec6_slicing_assigns_own_ids_and_keeps_quote_when_document_has_no_numbers` | PASS | — |
 | §6 Проверка каждого требования | `report_builder.py` (раздел 3: матрица C1–C6, дефекты, Gherkin, исправления) | `test_pdf_report_has_cyrillic_sections_and_correct_quotes`, `test_pipeline_runs_offline_with_fintech_and_gherkin` | PASS | — |
-| §6 Проверка всего набора | `report_builder.py` (раздел 4: подразделы 4.1–4.6) | `test_defect1_fintech_contradiction_is_shown_in_section_4_1_markdown`, `…_pdf` | PASS; в реальном отчёте 5 противоречий в 4.1 | — |
-| §6 Сводка: число требований и нарушений, критичные дефекты (непроверяемые, противоречивые, неполные) | `report_builder.py` (`key_defect_categories`, разделы 5.1 и 5.2), `roi_calculator.py` | `test_spec6_summary_lists_unverifiable_contradictory_incomplete`, `test_srs_quality_score_formula`, `test_roi_manual_effort_and_prevented_rework` | PASS; в реальном отчёте 5 непроверяемых, 5 противоречивых и 38 неполных | — |
+| §6 Проверка всего набора | `report_builder.py` (раздел 4: подразделы 4.1–4.6) | `test_defect1_fintech_contradiction_is_shown_in_section_4_1_markdown`, `…_pdf` | PASS; в сдаваемом отчёте 4 противоречия в 4.1, все с пометкой `[FinTech Compliance]` | Ответ кросс-аудита ограничен 10–12 дефектами, поэтому мелкие дефекты набора (дубли, minor) могут не попасть в отчёт |
+| §6 Сводка: число требований и нарушений, критичные дефекты (непроверяемые, противоречивые, неполные) | `report_builder.py` (`key_defect_categories`, разделы 5.1 и 5.2), `roi_calculator.py` | `test_spec6_summary_lists_unverifiable_contradictory_incomplete`, `test_srs_quality_score_formula`, `test_roi_manual_effort_and_prevented_rework` | PASS; в сдаваемом отчёте 4 непроверяемых, 4 противоречивых и 33 неполных | — |
 | §6 Итог: можно ли начинать разработку и тестирование, что исправить первым | `report_builder.py` (раздел 6: Go / No-Go, Топ-5) | `test_spec6_verdict_answers_go_nogo_and_top_fixes` | PASS; реальный вердикт NO-GO | — |
 | §6 Нет общих фраз, каждое нарушение ссылается на место в тексте | промпт `analyzer.py`, `quote_in` (сверка цитат), REQ-ID | `test_spec6_every_defect_references_a_concrete_place` | PASS | Конкретность формулировок модели обеспечивают правила промпта; офлайн это не проверить. Пробелы набора иногда помечены «весь набор», потому что требование отсутствует целиком |
 | §7 Код и файл зависимостей | `requirements.txt` | `test_spec4_requirements_file_lists_llm_sdks` | PASS | — |
 | §7 README: как получить ключ, куда положить, команда, куда ляжет отчёт | `README.md` | `test_spec7_readme_documents_key_config_command_and_report_location` | PASS | — |
 | §7 Запуск одной командой: путь к требованиям и путь к отчёту | `main.py --input … --output …` | `test_spec7_single_command_cli_writes_report[…]`, `test_cli_exits_with_code_1_before_any_api_call` | PASS; реальный прогон: exit 0 | — |
-| §7 Секреты не попадают в репозиторий; в корне `.env.example` без ключа | `.gitignore`, `.env.example` | `test_spec7_env_example_has_no_secrets_and_gitignore_protects_outputs` | PASS | Без git не проверить фактический `git status`. Локальный `.env` с ключами существует, но закрыт правилом `.env` в `.gitignore` |
+| §7 Секреты не попадают в репозиторий; в корне `.env.example` без ключа | `.gitignore`, `.env.example` | `test_spec7_env_example_has_no_secrets_and_gitignore_protects_outputs` | PASS; `git ls-files` и проверка всей истории (все версии файлов во всех коммитах) — ключей нет, `.env` и `.venv/` не отслеживаются | — |
 | Дефект 1: FinTech-противоречия в 4.1 с бейджем | `report_builder.py` (`distribute_set_issues`) | `test_defect1_*` (MD и PDF) | PASS; в реальном отчёте есть | — |
 | Дефект 2: кавычки `»` и экранирование `$` | `linter.py` (`guillemets`, `fix_nested_guillemets`, `escape_md_dollars`), `report_builder.py`, `fix_exporter.py` | `test_defect2_*` (6 тестов), `test_fix_nested_guillemets_is_typographically_correct_and_idempotent` | PASS; в реальном отчёте нет `»»` | Найден в реальном прогоне: модель сама вкладывала «…«…»» в пояснения. Исправлено нормализацией всего текста. В PDF `$` выводится как есть, экранирование нужно только в Markdown |
 | Дефект 3: статус «УПОМЯНУТО В ТЕКСТЕ» вместо «НАЙДЕНО» | `linter.py` (`control_status_label`) | `test_defect3_fintech_status_labels` | PASS | — |
+| Доп.: фолбэк этапа 3 в гибридном режиме (Gemini → DeepSeek) без ожидания | `analyzer.py` (`_cross_candidates`, `cross_audit`), `llm_providers.py` (`max_attempts=1`) | `test_gemini_failure_switches_stage3_straight_to_deepseek[…]`, `test_single_attempt_does_not_sleep_on_overload`, `test_whole_chain_failing_keeps_report_with_na_in_summary` | PASS; в сдаваемом прогоне 429 → DeepSeek, 33,8 с | — |
 
 ## Методика расчётов
 
