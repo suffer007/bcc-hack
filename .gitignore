@@ -1,0 +1,29 @@
+# Секреты
+.env
+.env.*
+!.env.example
+
+# Окружение и кэш Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Входные документы и результаты прогонов (по ТЗ сдаются РЯДОМ с репозиторием, не внутри)
+/requirements.md
+/docs/requirements.md
+*.pdf
+report*.pdf
+report*.md
+report*.json
+fixed_requirements*.md
+reports/
+
+# IDE / ОС
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
